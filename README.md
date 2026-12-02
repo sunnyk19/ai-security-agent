@@ -1,110 +1,209 @@
-<p align="center">
-  <a href="http://nestjs.com/" target="blank"><img src="https://nestjs.com/img/logo-small.svg" width="120" alt="Nest Logo" /></a>
-</p>
+# AI Security Agent
 
-[circleci-image]: https://img.shields.io/circleci/build/github/nestjs/nest/master?token=abc123def456
-[circleci-url]: https://circleci.com/gh/nestjs/nest
+**An AI-assisted GitHub repository security scanner built with NestJS and React.**
 
-  <p align="center">A progressive <a href="http://nodejs.org" target="_blank">Node.js</a> framework for building efficient and scalable server-side applications.</p>
-    <p align="center">
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/v/@nestjs/core.svg" alt="NPM Version" /></a>
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/l/@nestjs/core.svg" alt="Package License" /></a>
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/dm/@nestjs/common.svg" alt="NPM Downloads" /></a>
-<a href="https://circleci.com/gh/nestjs/nest" target="_blank"><img src="https://img.shields.io/circleci/build/github/nestjs/nest/master" alt="CircleCI" /></a>
-<a href="https://discord.gg/G7Qnnhy" target="_blank"><img src="https://img.shields.io/badge/discord-online-brightgreen.svg" alt="Discord"/></a>
-<a href="https://opencollective.com/nest#backer" target="_blank"><img src="https://opencollective.com/nest/backers/badge.svg" alt="Backers on Open Collective" /></a>
-<a href="https://opencollective.com/nest#sponsor" target="_blank"><img src="https://opencollective.com/nest/sponsors/badge.svg" alt="Sponsors on Open Collective" /></a>
-  <a href="https://paypal.me/kamilmysliwiec" target="_blank"><img src="https://img.shields.io/badge/Donate-PayPal-ff3f59.svg" alt="Donate us"/></a>
-    <a href="https://opencollective.com/nest#sponsor"  target="_blank"><img src="https://img.shields.io/badge/Support%20us-Open%20Collective-41B883.svg" alt="Support us"></a>
-  <a href="https://twitter.com/nestframework" target="_blank"><img src="https://img.shields.io/twitter/follow/nestframework.svg?style=social&label=Follow" alt="Follow us on Twitter"></a>
-</p>
-  <!--[![Backers on Open Collective](https://opencollective.com/nest/backers/badge.svg)](https://opencollective.com/nest#backer)
-  [![Sponsors on Open Collective](https://opencollective.com/nest/sponsors/badge.svg)](https://opencollective.com/nest#sponsor)-->
+Analyze GitHub repositories, detect common security risks, review dependency vulnerabilities, and generate AI-assisted remediation suggestions — all through a web dashboard and REST API.
 
-## Description
+<!-- Add project screenshots here -->
+<!-- ![Dashboard](docs/images/dashboard.png) -->
 
-NestJS backend that reads public or authorized GitHub repositories and detects
-basic project information from repository metadata, root files, and common
-manifest files.
+## Overview
 
-## Project setup
+AI Security Agent is a repository analysis and security scanning application that works with public and authorized GitHub repositories.
+
+It combines repository metadata analysis, static security checks, optional Semgrep rules, npm dependency auditing, and AI-assisted finding analysis in one workflow.
+
+The application includes:
+- A NestJS backend for GitHub integration and security scanning.
+- A React dashboard for repository analysis and scan results.
+- Security scan history with persisted summaries.
+- Optional AI-powered root-cause analysis and fix suggestions.
+- GitHub Actions workflows for CI and automated security scanning.
+
+## Key Features
+
+### Repository Analysis
+- Analyze public and authorized GitHub repositories.
+- Retrieve repository metadata and recursive file and folder paths.
+- Identify likely important source files.
+- Detect languages and frameworks.
+- Parse root `package.json` and categorize dependencies.
+- Identify package managers and manifest paths.
+- Report GitHub tree truncation for very large repositories.
+
+### Security Scanning
+
+The scanner performs read-only checks against a selected repository branch.
+
+| Scanner | What it checks |
+|---|---|
+| Secret detection | Hardcoded secrets and credential-like patterns |
+| Static checks | Unsafe `eval` and `Function` patterns, unsafe command execution, and basic misconfigurations |
+| Semgrep | Additional rule-based static analysis when the CLI and rules file are available |
+| npm audit | Dependency vulnerabilities for projects with supported npm lockfiles |
+
+**Important scanning boundaries**
+
+- Pattern-based checks process up to the first 100 JavaScript/TypeScript files.
+- Generated and dependency directories are excluded from project discovery.
+- npm audit runs separately for each eligible project.
+- Dependency auditing does not install packages or execute lifecycle scripts.
+- Temporary repository workspaces are removed after scanning.
+- Credential-like text in finding evidence is redacted before API responses.
+- Finding evidence is excluded from persisted scan history.
+
+These checks are intended to support security reviews, not replace a full repository-wide security assessment.
+
+### Scanner Status Reporting
+
+Each scanner reports one of the following statuses:
+
+`completed` · `partial` · `skipped` · `unavailable` · `failed`
+
+A scanner that did not run reports `findings: null`, rather than `0`. This prevents skipped or unavailable checks from being mistaken for a clean security result.
+
+### AI-Assisted Finding Analysis
+
+The application provides two AI-assisted endpoints:
+
+- **Finding analysis:** Returns structured root-cause analysis for a scanner finding.
+- **Fix generation:** Returns a proposed replacement for the affected file.
+
+Source context is redacted for common credential patterns before being sent to the configured OpenAI-compatible endpoint.
+
+Generated fixes are suggestions only: they are not automatically committed to GitHub or marked as verified.
+
+### Security Dashboard
+
+The React dashboard provides a UI for working with the NestJS API.
+
+- Analyze repositories.
+- Trigger security scans.
+- View scan reports.
+- Review recent scan history.
+- Work with AI-assisted finding analysis and proposed fixes.
+
+### Scan History
+
+Successful scan summaries are persisted locally.
+
+- Default location: `data/scan-history.json`
+- Maximum retained records: 100
+- Writes are serialized and performed atomically.
+- Finding evidence is not stored in history.
+- The default store is designed for a single application instance, not a multi-replica deployment.
+
+## Architecture
+
+```mermaid
+flowchart TD
+    U[User] --> UI[React Dashboard]
+    UI --> API[NestJS REST API]
+
+    API --> GH[GitHub API]
+    API --> SA[Security Scanner]
+
+    SA --> SD[Secret Detection]
+    SA --> ST[Static Checks]
+    SA --> SG[Semgrep - Optional]
+    SA --> NA[npm audit]
+
+    API --> AI[AI Analysis Endpoint]
+    API --> SH[Scan History Store]
+
+    GH --> API
+    SD --> SA
+    ST --> SA
+    SG --> SA
+    NA --> SA
+```
+
+## Technology Stack
+
+| Area | Technology |
+|---|---|
+| Backend | NestJS, Node.js, TypeScript |
+| Frontend | React, Vite |
+| Repository integration | GitHub API |
+| Static analysis | Custom pattern-based checks, Semgrep |
+| Dependency auditing | npm audit |
+| AI integration | OpenAI-compatible API |
+| CI/CD | GitHub Actions |
+| Testing | Jest, end-to-end tests |
+
+## Project Structure
+
+```text
+.
+├── .github/
+│   └── workflows/
+│       ├── ci.yml
+│       └── security-scan.yml
+├── client/                 # React dashboard
+├── server/                 # NestJS backend source
+├── data/
+│   └── scan-history.json   # Default scan history location
+├── .semgrep.yml
+├── .env.example
+└── README.md
+```
+
+## Getting Started
+
+### Prerequisites
+
+- Node.js and npm
+- Git
+- Python, if installing Semgrep using the local virtual environment
+- A GitHub token for authenticated repository listing or private repository access
+- OpenAI-compatible API credentials for AI-assisted features
+
+### 1. Clone the repository
+
+```bash
+git clone https://github.com/sunnyk19/ai-security-agent.git
+cd ai-security-agent
+```
+
+### 2. Install backend dependencies
 
 ```bash
 npm install
+```
+
+### 3. Configure environment variables
+
+Copy `.env.example` to `.env` and configure the required values.
+
+```env
+GITHUB_TOKEN=your_github_token
+PORT=3000
+
+TEST_REPOSITORY_OWNER=nestjs
+TEST_REPOSITORY_NAME=nest
+
+OPENAI_API_KEY=your_openai_api_key
+OPENAI_MODEL=your_model
+OPENAI_BASE_URL=your_openai_compatible_base_url
+
+SCAN_HISTORY_PATH=data/scan-history.json
+```
+
+The GitHub token is required for authenticated-user repository listing and private repository access. Public repository analysis and scanning can work without credentials.
+
+AI variables are optional unless you want to use AI-assisted analysis features.
+
+**Security:** Keep credentials in the backend environment. Never put GitHub or OpenAI credentials in `client/.env` or expose them through `VITE_*` variables.
+
+### 4. Start the backend
+
+```bash
 npm run start:dev
 ```
 
-Public repository analysis and scans work without credentials. Repository listing
-uses GitHub's authenticated-user endpoint and requires `GITHUB_TOKEN`; private
-repository analysis also requires a token with access. Copy `.env.example` to
-`.env` and set the token there; `.env` is gitignored. Without a token the backend
-still starts, while repository listing returns an authentication error.
+### 5. Start the React dashboard
 
-## Compile and run the project
-
-```bash
-# development
-$ npm run start
-
-# watch mode
-$ npm run start:dev
-
-# production mode
-$ npm run start:prod
-```
-
-## Run tests
-
-```bash
-# unit tests
-$ npm run test
-
-# e2e tests
-$ npm run test:e2e
-
-# test coverage
-$ npm run test:cov
-```
-
-## GitHub API
-
-- `GET /repositories/test` analyzes `nestjs/nest` by default.
-- `GET /repositories/:owner/:repository/analyze` analyzes the specified repository.
-
-The test repository can be changed with `TEST_REPOSITORY_OWNER` and
-`TEST_REPOSITORY_NAME`. The response includes repository metadata, recursive
-folder and file paths, likely important source files, detected languages and
-frameworks, the parsed root `package.json`, production, development, peer, and
-optional dependencies, package manager, and manifest paths. GitHub may truncate trees
-for very large repositories; this is reported through `treeTruncated`.
-
-## Security scan
-
-- `POST /repositories/test/scan` scans the configured test repository.
-- `POST /repositories/:owner/:repository/scan` scans a selected repository.
-- `GET /repositories/scan-history?limit=20` returns recent persisted scan summaries.
-
-The scanner performs read-only repository checks against the selected branch and
-returns an aggregate security report. It detects hardcoded secrets, unsafe
-`eval`/`Function` patterns, unsafe command execution, and basic misconfiguration
-patterns in source files, while also running Semgrep rules when the CLI is
-installed and `npm audit` separately for each project containing a
-`package.json` and `package-lock.json` or `npm-shrinkwrap.json`. Generated and
-dependency directories are excluded from project discovery.
-Repository files are limited to the first 100 JavaScript/TypeScript files and are
-removed from a temporary workspace after scanning. Pattern-based secret and static
-checks cover those selected JavaScript/TypeScript files; they do not replace a full
-repository-wide security review. Credential-like text in finding evidence is
-redacted before the API response, and finding evidence is omitted from scan history.
-Dependency audit does not install packages or run lifecycle scripts. Each scanner
-reports whether it completed, was skipped, or is unavailable.
-
-## Security dashboard
-
-The React dashboard is in `client/` and the NestJS source is in `server/`.
-The dashboard uses the existing NestJS API. Start
-the backend with `npm run start:dev`, then start the dashboard in a second
-terminal:
+Open a second terminal:
 
 ```bash
 cd client
@@ -112,229 +211,198 @@ npm install
 npm run dev
 ```
 
-The Vite development proxy forwards `/api` requests to `http://localhost:3001`.
-Set `API_PROXY_TARGET` in `client/.env` if the backend uses another address.
-Repository listing uses the backend's authenticated GitHub API; configure
-`GITHUB_TOKEN` only in the backend `.env` to list private repositories. The
-token is never sent to the browser. The scan endpoint accepts an optional
-`{ "branch": "branch-name" }` JSON body and defaults to the repository's
-default branch when omitted.
+The Vite development proxy forwards `/api` requests to `http://localhost:3001` by default. Configure `API_PROXY_TARGET` in `client/.env` if your backend uses a different address.
 
-Successful scan reports are persisted in `data/scan-history.json` by default;
-set `SCAN_HISTORY_PATH` to choose another server-side path. The store retains at
-most 100 records, serializes writes atomically, and omits finding evidence so
-source snippets are not written to disk. This is a single-instance local store,
-not a multi-replica database. The history endpoint has no per-user application
-authorization, like the existing scan endpoints; keep the API behind a trusted
-network or an authenticated reverse proxy. Do not enable public access to scan
-history for private repositories.
+## API Reference
 
-### Semgrep CLI
+| Method | Endpoint | Description |
+|---|---|---|
+| `GET` | `/repositories/test` | Analyze the configured test repository |
+| `GET` | `/repositories/:owner/:repository/analyze` | Analyze a selected repository |
+| `POST` | `/repositories/test/scan` | Scan the configured test repository |
+| `POST` | `/repositories/:owner/:repository/scan` | Scan a selected repository |
+| `GET` | `/repositories/scan-history?limit=20` | Retrieve recent scan summaries |
+| `POST` | `/repositories/:owner/:repository/analyze-finding` | Generate AI-assisted finding analysis |
+| `POST` | `/repositories/:owner/:repository/generate-fix` | Generate a proposed code replacement |
 
-Semgrep is optional at runtime and reports `unavailable` when its CLI or the
-project rules file is absent. On Windows, install it in a project-local virtual
-environment so Semgrep does not need a system-wide installation.
+### Scan a repository
 
-Python is required to create the virtual environment. If Python is not already
-installed, get it from python.org or install with `winget`:
+```http
+POST /repositories/:owner/:repository/scan
+Content-Type: application/json
+```
+
+An optional branch can be provided:
+
+```json
+{
+  "branch": "main"
+}
+```
+
+If omitted, the repository's default branch is used.
+
+### Analyze the test repository
+
+```http
+GET /repositories/test
+```
+
+The default test repository is `nestjs/nest`. Configure `TEST_REPOSITORY_OWNER` and `TEST_REPOSITORY_NAME` to change it.
+
+## Optional Semgrep Setup
+
+Semgrep is optional. If the CLI or project rules file is missing, its status is reported as `unavailable`.
+
+On Windows, a project-local virtual environment can be used:
 
 ```powershell
 winget install Python.Python.3.12 --accept-source-agreements --accept-package-agreements
-```
 
-Then create the venv and install Semgrep:
-
-```powershell
 python -m venv .venv-semgrep
+
 .\.venv-semgrep\Scripts\python.exe -m pip install --upgrade pip
+
 .\.venv-semgrep\Scripts\python.exe -m pip install semgrep
+
 .\.venv-semgrep\Scripts\semgrep.exe --version
 ```
 
-The backend checks `SEMGREP_PATH`, then `.venv-semgrep\Scripts/semgrep.exe`,
-then `PATH`. To use a different executable path, set `SEMGREP_PATH` in the
-backend process environment (an absolute path is recommended). No global PATH
-change is required. Verify the CLI before scanning. A real invocation from the
-project root is:
+The backend checks `SEMGREP_PATH`, then `.venv-semgrep\Scripts/semgrep.exe`, and finally `PATH`.
 
-```powershell
-.\.venv-semgrep\Scripts\semgrep.exe scan --config .semgrep.yml --json --metrics=off <temporary-scan-workspace>
+To configure a different executable, set `SEMGREP_PATH` in the backend process environment. An absolute path is recommended.
+
+## npm Audit Requirements
+
+npm dependency auditing requires both:
+- `package.json`
+- `package-lock.json` or `npm-shrinkwrap.json`
+
+Both files must exist in the same project directory.
+
+Projects without a supported lockfile are reported as `skipped` with `findings: null`. Commit lockfiles in npm projects to enable dependency auditing.
+
+## GitHub Actions
+
+Two workflows are included.
+
+### CI Workflow
+
+`.github/workflows/ci.yml`
+
+Runs on pushes to `main` and pull requests targeting `main`.
+
+It lints, builds, and tests the NestJS backend and React dashboard. Build artifacts are uploaded for downstream jobs.
+
+### Security Scan Workflow
+
+`.github/workflows/security-scan.yml`
+
+Runs on:
+- Pushes to `main`
+- Pull requests targeting `main`
+- Manual `workflow_dispatch`
+
+The workflow installs Semgrep, builds the backend, and runs the existing scanner through `server/src/security-scan-cli.ts`.
+
+The scan report is uploaded as an artifact. The job fails if any scanner reports a `failed` status.
+
+**Workflow security**
+- Uses the built-in `${{ secrets.GITHUB_TOKEN }}`.
+- Does not require custom secrets for the repository scan.
+- Does not run the security scan for forked pull requests, avoiding execution with a privileged token.
+- Supports manual scans with an optional repository and branch.
+
+To run a scan manually, open the repository's **Actions** tab, select **Security Scan**, and choose **Run workflow**.
+
+## Testing
+
+Backend tests:
+
+```bash
+npm run test
+npm run test:e2e
+npm run test:cov
 ```
 
-The scanner does not install Semgrep automatically. npm audits require a
-`package.json` and `package-lock.json` or `npm-shrinkwrap.json` in the same
-project directory. A project missing its lockfile is reported as `skipped` with
-`findings: null`; it is not counted as a zero-vulnerability audit. Generate and
-commit lockfiles in each npm project to enable those audits.
+Frontend tests:
 
-#### Scanner status semantics
-
-Each scanner reports one of `completed`, `partial`, `skipped`, `unavailable`, or
-`failed`. A scanner that did not run reports `findings: null`, never `0`, so a
-scan with no completed scanners is not mistaken for a clean scan. npm audit
-aggregates per-project statuses: a project missing its lockfile is `skipped`
-with `findings: null`; a project whose audit failed is `failed` with
-`findings: null`; only a successful audit reports a count. When some projects
-succeed and others fail, the aggregate status is `partial` and
-`findings: null` at the aggregate level.
-
-### Environment and deployment
-
-Backend variables belong in the ignored root `.env`: `GITHUB_TOKEN` (required
-for authenticated repository listing/private access), `PORT` (default 3000),
-`TEST_REPOSITORY_OWNER`, `TEST_REPOSITORY_NAME`, and optionally
-`OPENAI_API_KEY`, `OPENAI_MODEL`, and `OPENAI_BASE_URL`. Never place GitHub or
-OpenAI credentials in `client/.env` or any `VITE_*` variable.
-
-### GitHub Actions CI/CD
-
-Two workflows live under `.github/workflows/`:
-
-- **`.github/workflows/ci.yml`** — runs on `push` to `main` and `pull_request`
-  targeting `main`. It lints, builds, and tests both the NestJS backend
-  (`server/`) and the React dashboard (`client/`). Artifacts are uploaded for
-  downstream jobs.
-- **`.github/workflows/security-scan.yml`** — runs on `workflow_dispatch`,
-  `push` to `main`, and `pull_request` targeting `main`. It installs Semgrep,
-  builds the backend, and executes the existing scanner through
-  `server/src/security-scan-cli.ts`, which reuses the compiled
-  `SecurityScannerService`. The scan report is published as an artifact and the
-  job fails if any scanner reports a `failed` status.
-
-#### Required permissions and secrets
-
-- Set the repository workflow token to **Read** for `contents` and `actions`.
-- No custom secrets are required: the scan uses the built-in
-  `${{ secrets.GITHUB_TOKEN }}`, which is least-privilege and scoped to the
-  current repository. It is never logged.
-- Forked pull requests do not run the security scan to avoid running untrusted
-  code with a privileged token; use `workflow_dispatch` on the base repository
-  instead.
-
-#### Running a workflow manually
-
-Open the **Actions** tab, select **Security Scan**, and choose **Run workflow**.
-Optionally pass `owner/repository` (e.g. `nestjs/nest`) and a `branch`; the
-default is the current repository's default branch.
-
-#### Automatic triggers
-
-- `push` to `main` runs both workflows.
-- `pull_request` targeting `main` runs both workflows; the security scan is
-  skipped for forks.
-- Concurrent runs on the same ref are cancelled to avoid duplicate executions.
-
-#### Inspecting failures and scan results
-
-- Failed jobs show the failing step inline. The security scan uploads
-  `security-scan-report` containing `scan-report.json` and `scan-stderr.log`.
-- A scan is treated as failed when any scanner reports `failed` (Semgrep, npm
-  audit, secret detection, or static analysis). A scan with skipped or
-  unavailable scanners is not treated as clean.
-- Local preview: build the backend (`npm run build` at the root), then run
-  `SCAN_TARGET_OWNER=<owner> SCAN_TARGET_REPO=<repo> [SCAN_TARGET_BRANCH=<branch>] [GITHUB_TOKEN=<token>] node dist/security-scan-cli.js`.
-
-For deployment, build `client/` with `npm run build` from that directory and
-serve its `dist/` assets through the chosen web server. Run the NestJS app from
-the project root with `npm run build` and `npm run start:prod`; configure the
-production reverse proxy to forward `/repositories` to NestJS and provide a
-same-origin API base or appropriate `VITE_API_BASE_URL` at frontend build time.
-Keep `.env` outside source control and provide secrets through the deployment
-platform's secret manager.
-
-### Production setup checklist
-
-Before deploying, complete these steps once per environment:
-
-1. **Install dependencies** at the project root with `npm install`, then again
-   inside `client/` with `npm install`.
-2. **Install Semgrep** in the project-local virtual environment so the scanner
-   is available at runtime (see the Semgrep CLI section above). Set
-   `SEMGREP_PATH` to the absolute path of the executable if you place it
-   outside `.venv-semgrep/`.
-3. **Provide secrets through the environment**:
-   - `GITHUB_TOKEN` — required for authenticated repository listing and private
-     repository access. Never place it in `client/.env` or any `VITE_*`
-     variable.
-   - `OPENAI_API_KEY`, `OPENAI_MODEL`, and optionally `OPENAI_BASE_URL` for AI
-     analysis features.
-   - `PORT` (default `3000`) and `SCAN_HISTORY_PATH` (default
-     `data/scan-history.json`) if non-default values are needed.
-4. **Verify the scanners** by running a scan against the configured test
-   repository (`POST /repositories/test/scan`) and confirming that Semgrep,
-   npm audit, and secret detection each report a status of `completed`.
-5. **Build both apps**: `npm run build` at the root for the NestJS backend, and
-   `npm run build` inside `client/` for the React dashboard.
-6. **Run the test suite**: `npm run test` and `npm run test:e2e` at the root,
-   and `npm run test` inside `client/`.
-7. **Run lint**: `npm run lint` at the root, and `npm run lint` inside `client/`.
-8. **Start the backend** with `npm run start:prod` and serve the frontend
-   `client/dist/` through a static host or reverse proxy.
-
-## AI analysis
-
-`POST /repositories/:owner/:repository/analyze-finding` accepts one scanner
-finding as JSON and returns structured root-cause analysis. Configure
-`OPENAI_API_KEY`, `OPENAI_MODEL`, and optionally `OPENAI_BASE_URL` in `.env`.
-Source context is redacted for common credential patterns before it is sent to
-the configured OpenAI-compatible endpoint.
-
-`POST /repositories/:owner/:repository/generate-fix` accepts a finding and its
-analysis and returns a proposed replacement for the affected file. It does not
-write to GitHub or mark the proposal verified.
+```bash
+cd client
+npm run test
+```
 
 ## Deployment
 
-When you're ready to deploy your NestJS application to production, there are some key steps you can take to ensure it runs as efficiently as possible. Check out the [deployment documentation](https://docs.nestjs.com/deployment) for more information.
-
-If you are looking for a cloud-based platform to deploy your NestJS application, check out [Mau](https://mau.nestjs.com), our official platform for deploying NestJS applications on AWS. Mau makes deployment straightforward and fast, requiring just a few simple steps:
+Build the backend from the project root:
 
 ```bash
-$ npm install -g @nestjs/mau
-$ mau deploy
+npm run build
+npm run start:prod
 ```
 
-With Mau, you can deploy your application in just a few clicks, allowing you to focus on building features rather than managing infrastructure.
+Build the frontend:
 
-## Observability
+```bash
+cd client
+npm run build
+```
 
-In production applications, observability is essential for understanding how your system behaves, detecting issues early, and maintaining reliable performance.
+Serve the generated `client/dist/` assets through a static host or reverse proxy. Configure the production reverse proxy to forward `/repositories` requests to NestJS and provide a same-origin API base or the appropriate `VITE_API_BASE_URL` at frontend build time.
 
-[NestJS Observe](https://observe.nestjs.com) automatically instruments your NestJS application, giving you deep visibility into your system with minimal setup:
+Use the deployment platform's secret manager for credentials.
 
-- **Distributed tracing:** Follow requests across services and understand how they flow through your system.
-- **Waterfall analysis:** Visualize request execution and identify slow operations, bottlenecks, and unexpected delays.
-- **Performance analysis:** Analyze application performance in real time and quickly pinpoint areas that need optimization.
-- **Metrics:** Track key application and infrastructure metrics to understand system health and performance trends.
-- **Logging:** Centralize and correlate logs with traces and other telemetry to make debugging easier.
-- **Error tracking:** Detect errors quickly and investigate their root causes with the surrounding context.
-- **SLA monitoring:** Track service-level objectives and identify when your application is approaching or exceeding defined thresholds.
-- **Alarms and alerts:** Set up alerts for critical errors, performance degradation, SLA violations, and other anomalies so your team can react quickly.
+### Production Security Considerations
 
-## Resources
+- Keep the backend `.env` out of source control.
+- Store GitHub and OpenAI credentials only on the server.
+- Keep scan history behind a trusted network or authenticated reverse proxy.
+- The scan-history endpoint does not provide per-user application authorization.
+- The default history store is local and single-instance; it is not a distributed database.
+- Do not expose scan history publicly when private repositories are involved.
+- Verify scanner statuses before interpreting a report as clean.
 
-Check out a few resources that may come in handy when working with NestJS:
+## Configuration Reference
 
-- Visit the [NestJS Documentation](https://docs.nestjs.com) to learn more about the framework.
-- For questions and support, please visit our [Discord channel](https://discord.gg/G7Qnnhy).
-- To dive deeper and get more hands-on experience, check out our official video [courses](https://courses.nestjs.com/).
-- Deploy your application to AWS with the help of [NestJS Mau](https://mau.nestjs.com) in just a few clicks.
-- Auto-instrument your application with [NestJS Observer](https://observer.nestjs.com). Distributed tracing, metrics, and logging made easy. Error tracking and performance monitoring for your NestJS applications.
-- Visualize your application graph and interact with the NestJS application in real-time using [NestJS Devtools](https://devtools.nestjs.com).
-- Need help with your project (part-time to full-time)? Check out our official [enterprise support](https://enterprise.nestjs.com).
-- To stay in the loop and get updates, follow us on [X](https://x.com/nestframework) and [LinkedIn](https://linkedin.com/company/nestjs).
-- Looking for a job, or have a job to offer? Check out our official [Jobs board](https://jobs.nestjs.com).
+| Variable | Purpose |
+|---|---|
+| `GITHUB_TOKEN` | Authenticated repository listing and private repository access |
+| `PORT` | Backend port; defaults to `3000` |
+| `TEST_REPOSITORY_OWNER` | Test repository owner |
+| `TEST_REPOSITORY_NAME` | Test repository name |
+| `OPENAI_API_KEY` | AI provider API key |
+| `OPENAI_MODEL` | AI model name |
+| `OPENAI_BASE_URL` | Optional OpenAI-compatible API base URL |
+| `SCAN_HISTORY_PATH` | Server-side scan history file path |
+| `SEMGREP_PATH` | Optional Semgrep executable path |
+| `API_PROXY_TARGET` | Frontend development proxy target |
 
-## Support
+## Current Limitations
 
-Nest is an MIT-licensed open source project. It can grow thanks to the sponsors and support by the amazing backers. If you'd like to join them, please [read more here](https://docs.nestjs.com/support).
+- Pattern-based secret and static checks cover only the selected JavaScript/TypeScript files, up to the first 100.
+- Semgrep is optional and depends on local CLI and rules availability.
+- npm audit requires a supported lockfile.
+- GitHub may truncate recursive trees for very large repositories.
+- Scan history is a local, single-instance store.
+- Scan endpoints and scan history do not provide per-user application authorization.
+- AI-generated fixes are proposals and are not automatically committed or verified.
 
-## Stay in touch
+## Contributing
 
-- Author - [Kamil Myśliwiec](https://twitter.com/kammysliwiec)
-- Website - [https://nestjs.com](https://nestjs.com/)
-- Twitter - [@nestframework](https://twitter.com/nestframework)
+Contributions, bug reports, and feature suggestions are welcome.
+
+1. Fork the repository.
+2. Create a feature branch.
+3. Make your changes and add or update tests.
+4. Run the relevant test and lint commands.
+5. Open a pull request with a clear description of the change.
 
 ## License
 
-Nest is [MIT licensed](https://github.com/nestjs/nest/blob/master/LICENSE).
+This project uses the license specified in the repository's `LICENSE` file.
+
+---
+
+**Built by [Sunny Kalaskar](https://github.com/sunnyk19)**
+
+[GitHub Repository](https://github.com/sunnyk19/ai-security-agent)
